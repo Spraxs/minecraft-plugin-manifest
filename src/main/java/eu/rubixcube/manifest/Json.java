@@ -39,12 +39,22 @@ final class Json {
 
     void object(Map<String, ?> fields) {
         separator();
+        inline(fields);
+    }
+
+    void object(String name, Map<String, ?> fields) {
+        separator();
+        out.append(string(name)).append(": ");
+        inline(fields);
+    }
+
+    private void inline(Map<String, ?> fields) {
         out.append("{ ");
         boolean firstField = true;
         for (Map.Entry<String, ?> field : fields.entrySet()) {
             out.append(firstField ? "" : ", ").append(string(field.getKey())).append(": ");
             final Object value = field.getValue();
-            out.append(value instanceof Boolean ? value.toString() : string(String.valueOf(value)));
+            out.append(value instanceof Boolean || value instanceof Number ? value.toString() : string(String.valueOf(value)));
             firstField = false;
         }
         out.append(" }");

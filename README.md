@@ -13,16 +13,18 @@ together.
   "version": "1.0",
   "minecraftVersions": ["1.8.8", "1.21.8"],
   "commands": [{ "name": "matrixpearls" }],
-  "settings": [{ "name": "LICENSE_KEY", "required": true, "secret": true, "configPath": "LICENSE.KEY", "description": "..." }]
+  "settings": [{ "name": "LICENSE_KEY", "required": true, "secret": true, "configPath": "LICENSE.KEY", "description": "..." }],
+  "resourcePack": { "port": 25600, "path": "/pack.zip" }
 }
 ```
 
 | Field | Source |
 |---|---|
 | `name`, `version` | the plugin's `plugin.yml` on the module's classpath |
-| `minecraftVersions` | directories `<versionModulePrefix><version>` holding a `pom.xml`; optionally checked against an enum (`versionCheckClass`), the build fails when they differ |
+| `minecraftVersions` | directories `<versionModulePrefix><version>` holding a `pom.xml`, or for a plugin of one module the configured `<minecraftVersions>`; optionally checked against an enum (`versionCheckClass`), the build fails when they differ |
 | `commands` | `plugin.yml` `commands:`, plus classes carrying `commandAnnotation` (its `value()`) |
 | `settings` | the `<settings>` configured below |
+| `resourcePack` | the configured `<resourcePack>`, only when there is one: the plugin serves its resource pack over HTTP on that port and path. Locus gives every instance a public HTTPS address for it, and the server `RESOURCE_PACK_PORT` (where to listen) and `RESOURCE_PACK_ADDRESS` (the address to offer players) |
 
 ## Use
 
@@ -37,7 +39,7 @@ together.
 <plugin>
   <groupId>com.github.Spraxs</groupId>
   <artifactId>minecraft-plugin-manifest</artifactId>
-  <version>v1.0.5</version>
+  <version>v1.1.0</version>
   <executions><execution><goals><goal>write</goal></goals></execution></executions>
   <configuration>
     <versionModulePrefix>my-plugin_v</versionModulePrefix>
@@ -51,6 +53,16 @@ together.
     </settings>
   </configuration>
 </plugin>
+```
+
+A plugin of one module names its versions instead of `versionModulePrefix`, and may say where it
+serves its resource pack:
+
+```xml
+<configuration>
+  <minecraftVersions><minecraftVersion>1.21.11</minecraftVersion></minecraftVersions>
+  <resourcePack><port>25600</port><path>/radiation.zip</path></resourcePack>
+</configuration>
 ```
 
 Run it in the module that bundles the plugin (the one whose classpath holds `plugin.yml` and the
