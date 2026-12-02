@@ -42,7 +42,8 @@ import java.util.stream.Stream;
  *   "name": "...", "version": "...",
  *   "minecraftVersions": ["1.8.8", ...],
  *   "commands": [{ "name": "..." }],
- *   "settings": [{ "name": "...", "required": true, "secret": false, "configPath": "...", "description": "..." }]
+ *   "settings": [{ "name": "...", "required": true, "secret": false, "configPath": "...", "description": "..." }],
+ *   "resourcePack": { "port": 25600, "path": "/pack.zip" }
  * }
  * </pre>
  *
@@ -64,10 +65,15 @@ public class WriteManifestMojo extends AbstractMojo {
 
     /**
      * Directory-name prefix of the one-module-per-Minecraft-version modules, e.g. "my-plugin_v".
-     * "my-plugin_v1.8.8" then supports 1.8.8. Only directories holding a pom.xml count.
+     * "my-plugin_v1.8.8" then supports 1.8.8. Only directories holding a pom.xml count. A plugin
+     * of one module names its versions in {@link #minecraftVersions} instead.
      */
-    @Parameter(required = true)
+    @Parameter
     private String versionModulePrefix;
+
+    /** The Minecraft versions of a plugin of one module, e.g. 1.21.11. */
+    @Parameter
+    private List<String> minecraftVersions = new ArrayList<>();
 
     /**
      * Optional enum that also lists the versions; the build fails when it disagrees with the
@@ -99,11 +105,15 @@ public class WriteManifestMojo extends AbstractMojo {
     @Parameter
     private List<Setting> settings = new ArrayList<>();
 
+    /** The resource pack the plugin serves itself over HTTP, if it does. */
+    @Parameter
+    private ResourcePack resourcePack;
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         try (URLClassLoader loader = projectClassLoader()) {
             final Map<String, String> pluginYml = readPluginYml(loader);
-            final List<String> versions = moduleVersions();
+            final List<String> versions = versions();
             if (versionCheckClass != null) checkVersions(loader, versions);
 
             final TreeSet<String> commands = new TreeSet<>(pluginYmlCommands(loader));
@@ -120,6 +130,7 @@ public class WriteManifestMojo extends AbstractMojo {
             json.open("\"settings\": [");
             for (Setting setting : settings) json.object(setting.toMap());
             json.close("]");
+            if (resourcePack != null) json.object("resourcePack", resourcePack.toMap());
             json.close("}");
 
             Files.createDirectories(outputFile.getParentFile().toPath());
@@ -190,6 +201,22 @@ public class WriteManifestMojo extends AbstractMojo {
         return commands;
     }
 
+    /** The versions of the modules, or those configured for a plugin of one module. */
+    private List<String> versions() throws MojoFailureException {
+        if ((versionModulePrefix == null) == minecraftVersions.isEmpty()) {
+            throw new MojoFailureException("Configure either versionModulePrefix or minecraftVersions");
+        }
+        if (versionModulePrefix != null) return moduleVersions();
+        final List<String> versions = new ArrayList<>();
+        for (String version : minecraftVersions) {
+            final String trimmed = version.trim();
+            if (!trimmed.matches("\\d+(\\.\\d+)*")) throw new MojoFailureException(version + " is not a Minecraft version");
+            versions.add(trimmed);
+        }
+        versions.sort(WriteManifestMojo::compareVersions);
+        return versions;
+    }
+
     private List<String> moduleVersions() throws MojoFailureException {
         final File[] modules = versionModulesDirectory.listFiles((dir, name) ->
                 name.startsWith(versionModulePrefix) && new File(new File(dir, name), "pom.xml").isFile());
@@ -231,10 +258,14 @@ public class WriteManifestMojo extends AbstractMojo {
             onlyModules.removeAll(declared);
             final TreeSet<String> onlyDeclared = new TreeSet<>(declared);
             onlyDeclared.removeAll(modules);
-            throw new MojoFailureException(versionModulePrefix + "* modules and " + versionCheckClass
-                    + " disagree. Module without a version in " + versionCheckClass + ": " + onlyModules
-                    + "; version without a module: " + onlyDeclared);
+            throw new MojoFailureException(versionSource() + " and " + versionCheckClass
+                    + " disagree. Only in " + versionSource() + ": " + onlyModules
+                    + "; only in " + versionCheckClass + ": " + onlyDeclared);
         }
+    }
+
+    private String versionSource() {
+        return versionModulePrefix != null ? versionModulePrefix + "* modules" : "minecraftVersions";
     }
 
     @SuppressWarnings("unchecked")
